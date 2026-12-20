@@ -35,7 +35,7 @@ jobs:
             runner: [self-hosted, linux, x64, proxmox]
           - target: rt-ac5300
             artifact: rt-ac5300-386-community
-            runner: ubuntu-22.04
+            runner: [self-hosted, linux, x64, proxmox]
     runs-on: ${{ matrix.runner }}
     container:
       image: ubuntu:20.04
