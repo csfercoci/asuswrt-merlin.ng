@@ -927,19 +927,21 @@ int cache_recv_insert(time_t now, int fd)
 
 	  if ((flags & F_RR) && !(flags & F_NEG) && (flags & F_KEYTAG)
 	      && !(addr.rrblock.rrdata = blockdata_read(fd, addr.rrblock.datalen)))
-	    return 0;
+	    continue;
 #ifdef HAVE_DNSSEC
 	  if (flags & F_DNSKEY)
 	    {
-	      if (!read_write(fd, (unsigned char *)&class, sizeof(class), 1) ||
-		  !(addr.key.keydata = blockdata_read(fd, addr.key.keylen)))
+	      if (!read_write(fd, (unsigned char *)&class, sizeof(class), 1))
 		return 0;
+	      if (!(addr.key.keydata = blockdata_read(fd, addr.key.keylen)))
+		continue;
 	    }
 	  else  if (flags & F_DS)
 	    {
-	      if (!read_write(fd, (unsigned char *)&class, sizeof(class), 1) ||
-		  (!(flags & F_NEG) && !(addr.key.keydata = blockdata_read(fd, addr.key.keylen))))
+	      if (!read_write(fd, (unsigned char *)&class, sizeof(class), 1))
 		return 0;
+	      if (!(flags & F_NEG) && !(addr.key.keydata = blockdata_read(fd, addr.key.keylen)))
+		continue;
 	    }
 #endif
 	  crecp = really_insert(daemon->namebuff, &addr, class, now, ttl, flags);
