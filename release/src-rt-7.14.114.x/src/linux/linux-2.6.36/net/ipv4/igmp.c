@@ -165,13 +165,16 @@ static void ip_ma_put(struct ip_mc_list *im)
 
 static __inline__ void igmp_stop_timer(struct ip_mc_list *im)
 {
+	int put;
+
 	spin_lock_bh(&im->lock);
-	if (del_timer(&im->timer))
-		atomic_dec(&im->refcnt);
+	put = del_timer(&im->timer);
 	im->tm_running = 0;
 	im->reporter = 0;
 	im->unsolicit_count = 0;
 	spin_unlock_bh(&im->lock);
+	if (put)
+		ip_ma_put(im);
 }
 
 /* It must be called with locked im->lock */
@@ -207,6 +210,8 @@ static void igmp_ifc_start_timer(struct in_device *in_dev, int delay)
 
 static void igmp_mod_timer(struct ip_mc_list *im, int max_delay)
 {
+	int put = 0;
+
 	spin_lock_bh(&im->lock);
 	im->unsolicit_count = 0;
 	if (del_timer(&im->timer)) {
@@ -216,10 +221,12 @@ static void igmp_mod_timer(struct ip_mc_list *im, int max_delay)
 			spin_unlock_bh(&im->lock);
 			return;
 		}
-		atomic_dec(&im->refcnt);
+		put = 1;
 	}
 	igmp_start_timer(im, max_delay);
 	spin_unlock_bh(&im->lock);
+	if (put)
+		ip_ma_put(im);
 }
 
 

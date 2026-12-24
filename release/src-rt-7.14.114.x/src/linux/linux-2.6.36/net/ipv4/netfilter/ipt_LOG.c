@@ -388,7 +388,7 @@ static void dump_mac_header(const struct nf_loginfo *info,
 
 fallback:
 	printk("MAC=");
-	if (dev->hard_header_len &&
+	if (dev->hard_header_len && skb_mac_header_was_set(skb) &&
 	    skb->mac_header != skb->network_header) {
 		const unsigned char *p = skb_mac_header(skb);
 		unsigned int i;
