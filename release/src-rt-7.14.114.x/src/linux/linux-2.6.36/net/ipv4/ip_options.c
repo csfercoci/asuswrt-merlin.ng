@@ -515,6 +515,10 @@ static int ip_options_get_finish(struct net *net, struct ip_options **optp,
 		kfree(opt);
 		return -EINVAL;
 	}
+	if (opt->srr && !capable(CAP_NET_RAW)) {
+		kfree(opt);
+		return -EPERM;
+	}
 	kfree(*optp);
 	*optp = opt;
 	return 0;
