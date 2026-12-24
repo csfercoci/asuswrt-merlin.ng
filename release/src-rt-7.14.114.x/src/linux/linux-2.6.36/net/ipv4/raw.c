@@ -366,7 +366,7 @@ static int raw_send_hdrinc(struct sock *sk, void *from, size_t length,
 	 * in, reject the frame as invalid
 	 */
 	err = -EINVAL;
-	if (iphlen > length)
+	if (iphlen > length || iphlen < sizeof(*iph))
 		goto error_free;
 
 	if (iphlen >= sizeof(*iph)) {
