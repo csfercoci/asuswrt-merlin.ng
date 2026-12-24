@@ -1372,7 +1372,7 @@ static int sip_help_tcp(struct sk_buff *skb, unsigned int protoff,
 {
 	struct tcphdr *th, _tcph;
 	unsigned int dataoff, datalen;
-	unsigned int matchoff, matchlen, clen;
+	unsigned int matchoff, matchlen, clen, i;
 	unsigned int msglen, origlen;
 	const char *dptr, *end;
 	s16 diff, tdiff = 0;
@@ -1407,11 +1407,20 @@ static int sip_help_tcp(struct sk_buff *skb, unsigned int protoff,
 				      &matchoff, &matchlen) <= 0)
 			break;
 
-		clen = simple_strtoul(dptr + matchoff, (char **)&end, 10);
-		if (dptr + matchoff == end)
+		/* Bound the decimal length by the remaining TCP payload. */
+		clen = 0;
+		for (i = 0; i < matchlen; i++) {
+			unsigned int digit = dptr[matchoff + i] - '0';
+			if (digit > 9 || clen > datalen / 10 ||
+			    (clen == datalen / 10 && digit > datalen % 10))
+				break;
+			clen = clen * 10 + digit;
+		}
+		if (!matchlen || i != matchlen)
 			break;
+		end = dptr + matchoff + matchlen;
 
-		if (end + strlen("\r\n\r\n") > dptr + datalen)
+		if (dptr + datalen - end < 4 || clen > dptr + datalen - end - 4)
 			break;
 		if (end[0] != '\r' || end[1] != '\n' ||
 		    end[2] != '\r' || end[3] != '\n')
