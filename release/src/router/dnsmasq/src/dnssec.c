@@ -571,9 +571,7 @@ static int validate_rrset(time_t now, struct dns_header *header, size_t plen, in
 	    return STAT_BOGUS;
 
 	  /* if more labels than in RRsig name, hash *.<no labels in rrsig labels field>  4035 5.3.2 */
-	  /* If the name is already the wildcard, we're not going to change it. */
-	  if (labels < name_labels &&
-	      !(name_labels - labels == 1 && name[0] == '*' && name[1] == '.'))
+	  if (labels < name_labels)
 	    {
 	      char *name_start = name;
 
@@ -586,7 +584,7 @@ static int validate_rrset(time_t now, struct dns_header *header, size_t plen, in
 		}
 	      
 	      if (wildcard_out)
-		*wildcard_out = name + 1;
+		*wildcard_out = name_start + 1;
 
 	      name_start--;
 	      *name_start = '*';
