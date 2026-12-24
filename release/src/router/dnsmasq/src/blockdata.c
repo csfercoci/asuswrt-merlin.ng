@@ -117,7 +117,7 @@ static struct blockdata *blockdata_alloc_real(int fd, char *data, size_t len)
 	   memcpy(block->key, data, blen);
 	   data += blen;
 	 }
-       else if (!read_write(fd, block->key, blen, RW_READ))
+       else if (!read_write(fd, block->key, blen, 1))
 	 {
 	   fail = 1;
 	   break;
