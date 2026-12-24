@@ -95,11 +95,35 @@ static bool u32_mt(const struct sk_buff *skb, struct xt_action_param *par)
 	return ret ^ data->invert;
 }
 
+static int u32_mt_checkentry(const struct xt_mtchk_param *par)
+{
+	const struct xt_u32 *data = par->matchinfo;
+	unsigned int i, j;
+
+	if (data->ntests > ARRAY_SIZE(data->tests))
+		return -EINVAL;
+	for (i = 0; i < data->ntests; ++i) {
+		const struct xt_u32_test *ct = &data->tests[i];
+
+		if (ct->nnums > ARRAY_SIZE(ct->location) ||
+		    ct->nvalues > ARRAY_SIZE(ct->value))
+			return -EINVAL;
+		for (j = 1; j < ct->nnums; ++j) {
+			if ((ct->location[j].nextop == XT_U32_LEFTSH ||
+			     ct->location[j].nextop == XT_U32_RIGHTSH) &&
+			    ct->location[j].number >= 32)
+				return -EINVAL;
+		}
+	}
+	return 0;
+}
+
 static struct xt_match xt_u32_mt_reg __read_mostly = {
 	.name       = "u32",
 	.revision   = 0,
 	.family     = NFPROTO_UNSPEC,
 	.match      = u32_mt,
+	.checkentry = u32_mt_checkentry,
 	.matchsize  = sizeof(struct xt_u32),
 	.me         = THIS_MODULE,
 };
