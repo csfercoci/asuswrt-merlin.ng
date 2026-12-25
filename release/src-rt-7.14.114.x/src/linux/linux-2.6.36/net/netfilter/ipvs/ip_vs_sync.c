@@ -335,6 +335,8 @@ static void ip_vs_process_message(const char *buffer, const size_t buflen)
 		s = (struct ip_vs_sync_conn *) p;
 		flags = ntohs(s->flags) | IP_VS_CONN_F_SYNC;
 		flags &= ~IP_VS_CONN_F_HASHED;
+		/* One-packet connections are never synchronized. */
+		flags &= ~IP_VS_CONN_F_ONE_PACKET;
 		if (flags & IP_VS_CONN_F_SEQ_MASK) {
 			opt = (struct ip_vs_sync_conn_options *)&s[1];
 			p += FULL_CONN_SIZE;
@@ -345,6 +347,16 @@ static void ip_vs_process_message(const char *buffer, const size_t buflen)
 		} else {
 			opt = NULL;
 			p += SIMPLE_CONN_SIZE;
+		}
+
+		/* Templates have no client port. Other connections use NO_CPORT
+		 * exactly when the client port is zero.
+		 */
+		if (flags & IP_VS_CONN_F_TEMPLATE) {
+			if (s->cport || (flags & IP_VS_CONN_F_NO_CPORT))
+				continue;
+		} else if ((!s->cport) != !!(flags & IP_VS_CONN_F_NO_CPORT)) {
+			continue;
 		}
 
 		state = ntohs(s->state);
