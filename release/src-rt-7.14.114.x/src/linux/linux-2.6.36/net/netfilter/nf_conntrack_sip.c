@@ -171,6 +171,53 @@ static int parse_addr(const struct nf_conn *ct, const char *cp,
 	return 1;
 }
 
+/* Parse decimal numbers in packet data without reading past the payload. */
+static unsigned int sip_strtouint(const char *p, const char *limit,
+                                  const char **endp)
+{
+	const char *start = p;
+	unsigned int value = 0;
+
+	while (p < limit && isdigit(*p)) {
+		unsigned int digit = *p - '0';
+
+		if (p - start >= 10 || value > (~0U - digit) / 10) {
+			p = start;
+			value = 0;
+			break;
+		}
+		value = value * 10 + digit;
+		p++;
+	}
+	if (endp)
+		*endp = p;
+	return value;
+}
+
+/* Parse an optional port following a SIP address. */
+static int sip_parse_port(const char **ptr, const char *limit, __be16 *port)
+{
+	const char *p = *ptr, *end;
+	unsigned int value;
+
+	if (p >= limit)
+		return 0;
+	if (*p != ':') {
+		if (port)
+			*port = htons(SIP_PORT);
+		return 1;
+	}
+	p++;
+	value = sip_strtouint(p, limit, &end);
+	if (end == p || end >= limit || end - p > 5 ||
+	    value < 1024 || value > 65535)
+		return 0;
+	if (port)
+		*port = htons(value);
+	*ptr = end;
+	return 1;
+}
+
 /* skip ip address. returns its length. */
 static int epaddr_len(const struct nf_conn *ct, const char *dptr,
 		      const char *limit, int *shift)
@@ -183,11 +230,8 @@ static int epaddr_len(const struct nf_conn *ct, const char *dptr,
 		return 0;
 	}
 
-	/* Port number */
-	if (*dptr == ':') {
-		dptr++;
-		dptr += digits_len(ct, dptr, limit, shift);
-	}
+	if (!sip_parse_port(&dptr, limit, NULL))
+		return 0;
 	return dptr - aux;
 }
 
@@ -231,7 +275,6 @@ int ct_sip_parse_request(const struct nf_conn *ct,
 {
 	const char *start = dptr, *limit = dptr + datalen, *end;
 	unsigned int mlen;
-	unsigned int p;
 	int shift = 0;
 
 	/* Skip method and following whitespace */
@@ -257,14 +300,8 @@ int ct_sip_parse_request(const struct nf_conn *ct,
 
 	if (!parse_addr(ct, dptr, &end, addr, limit))
 		return -1;
-	if (end < limit && *end == ':') {
-		end++;
-		p = simple_strtoul(end, (char **)&end, 10);
-		if (p < 1024 || p > 65535)
-			return -1;
-		*port = htons(p);
-	} else
-		*port = htons(SIP_PORT);
+	if (!sip_parse_port(&end, limit, port))
+		return -1;
 
 	if (end == dptr)
 		return 0;
@@ -499,7 +536,6 @@ int ct_sip_parse_header_uri(const struct nf_conn *ct, const char *dptr,
 			    union nf_inet_addr *addr, __be16 *port)
 {
 	const char *c, *limit = dptr + datalen;
-	unsigned int p;
 	int ret;
 
 	ret = ct_sip_walk_headers(ct, dptr, dataoff ? *dataoff : 0, datalen,
@@ -510,14 +546,8 @@ int ct_sip_parse_header_uri(const struct nf_conn *ct, const char *dptr,
 
 	if (!parse_addr(ct, dptr + *matchoff, &c, addr, limit))
 		return -1;
-	if (*c == ':') {
-		c++;
-		p = simple_strtoul(c, (char **)&c, 10);
-		if (p < 1024 || p > 65535)
-			return -1;
-		*port = htons(p);
-	} else
-		*port = htons(SIP_PORT);
+	if (!sip_parse_port(&c, limit, port))
+		return -1;
 
 	if (dataoff)
 		*dataoff = c - dptr;
@@ -588,7 +618,7 @@ int ct_sip_parse_numerical_param(const struct nf_conn *ct, const char *dptr,
 {
 	const char *limit = dptr + datalen;
 	const char *start;
-	char *end;
+	const char *end;
 
 	limit = ct_sip_header_search(dptr + dataoff, limit, ",", strlen(","));
 	if (!limit)
@@ -599,7 +629,7 @@ int ct_sip_parse_numerical_param(const struct nf_conn *ct, const char *dptr,
 		return 0;
 
 	start += strlen(name);
-	*val = simple_strtoul(start, &end, 0);
+	*val = sip_strtouint(start, limit, &end);
 	if (start == end)
 		return 0;
 	if (matchoff && matchlen) {
@@ -984,7 +1014,7 @@ static int process_sdp(struct sk_buff *skb, unsigned int dataoff,
 		mediaoff += t->len;
 		medialen -= t->len;
 
-		port = simple_strtoul(*dptr + mediaoff, NULL, 10);
+		port = sip_strtouint(*dptr + mediaoff, *dptr + *datalen, NULL);
 		if (port == 0)
 			continue;
 		if (port < 1024 || port > 65535)
@@ -1137,7 +1167,7 @@ static int process_register_request(struct sk_buff *skb, unsigned int dataoff,
 	 */
 	if (ct_sip_get_header(ct, *dptr, 0, *datalen, SIP_HDR_EXPIRES,
 			      &matchoff, &matchlen) > 0)
-		expires = simple_strtoul(*dptr + matchoff, NULL, 10);
+		expires = sip_strtouint(*dptr + matchoff, *dptr + *datalen, NULL);
 
 	ret = ct_sip_parse_header_uri(ct, *dptr, NULL, *datalen,
 				      SIP_HDR_CONTACT, NULL,
@@ -1230,7 +1260,7 @@ static int process_register_response(struct sk_buff *skb, unsigned int dataoff,
 
 	if (ct_sip_get_header(ct, *dptr, 0, *datalen, SIP_HDR_EXPIRES,
 			      &matchoff, &matchlen) > 0)
-		expires = simple_strtoul(*dptr + matchoff, NULL, 10);
+		expires = sip_strtouint(*dptr + matchoff, *dptr + *datalen, NULL);
 
 	while (1) {
 		unsigned int c_expires = expires;
@@ -1289,14 +1319,14 @@ static int process_sip_response(struct sk_buff *skb, unsigned int dataoff,
 
 	if (*datalen < strlen("SIP/2.0 200"))
 		return NF_ACCEPT;
-	code = simple_strtoul(*dptr + strlen("SIP/2.0 "), NULL, 10);
+	code = sip_strtouint(*dptr + strlen("SIP/2.0 "), *dptr + *datalen, NULL);
 	if (!code)
 		return NF_DROP;
 
 	if (ct_sip_get_header(ct, *dptr, 0, *datalen, SIP_HDR_CSEQ,
 			      &matchoff, &matchlen) <= 0)
 		return NF_DROP;
-	cseq = simple_strtoul(*dptr + matchoff, NULL, 10);
+	cseq = sip_strtouint(*dptr + matchoff, *dptr + *datalen, NULL);
 	if (!cseq)
 		return NF_DROP;
 	matchend = matchoff + matchlen + 1;
@@ -1337,7 +1367,7 @@ static int process_sip_request(struct sk_buff *skb, unsigned int dataoff,
 		if (ct_sip_get_header(ct, *dptr, 0, *datalen, SIP_HDR_CSEQ,
 				      &matchoff, &matchlen) <= 0)
 			return NF_DROP;
-		cseq = simple_strtoul(*dptr + matchoff, NULL, 10);
+		cseq = sip_strtouint(*dptr + matchoff, *dptr + *datalen, NULL);
 		if (!cseq)
 			return NF_DROP;
 
