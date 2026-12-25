@@ -401,7 +401,9 @@ ej_wl_unit_status_array(int eid, webs_t wp, int argc, char_t **argv, int unit)
 			&& (nvram_get_int("wlc_band") == unit))
 			sprintf(prefix, "wl%d.%d_", unit, 1);
 #endif
-		ret += websWrite(wp, "\"Repeater ( SSID local: %s )\"", nvram_safe_get(strcat_r(prefix, "ssid", tmp)));
+		char ssidbuf[SSID_FMT_BUF_LEN*2];
+		str_escape_quotes(ssidbuf, nvram_safe_get(strcat_r(prefix, "ssid", tmp)), sizeof(ssidbuf));
+		ret += websWrite(wp, "\"Repeater ( SSID local: %s )\"", ssidbuf);
 	}
 #ifdef RTCONFIG_PROXYSTA
 	else if (nvram_match(strcat_r(prefix, "mode", tmp), "psta"))

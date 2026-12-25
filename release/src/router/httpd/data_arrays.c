@@ -66,6 +66,14 @@
 
 #include <json.h>
 
+/* Lease hostnames are also written into JavaScript blocks. */
+static void strip_lease_chars(char *str)
+{
+	for (; *str; str++)
+		if (strchr("<>&\"'\\\r", *str))
+			*str = '_';
+}
+
 int
 ej_get_leases_array(int eid, webs_t wp, int argc, char_t **argv)
 {
@@ -99,6 +107,8 @@ ej_get_leases_array(int eid, webs_t wp, int argc, char_t **argv)
 			strcpy(name + 29, "...");
 			name[32] = '\0';
 		}
+
+		strip_lease_chars(name);
 
 		if (inet_pton(AF_INET6, ipaddr, &addr6) != 0) {
 			/* skip ipv6 leases, they have no hwaddr, but client id */
@@ -657,6 +667,8 @@ ej_lan_ipv6_network_array(int eid, webs_t wp, int argc, char_t **argv)
 
 		if (strlen(hostname) > 32)
 			sprintf(hostname + 29, "...");
+		if (strcmp(hostname, "<unknown>"))
+			strip_lease_chars(hostname);
 
 		ipaddrs[0] = '\0';
 		p = ipaddrs;
@@ -715,6 +727,8 @@ ej_lan_ipv6_clients_array(int eid, webs_t wp, int argc, char_t **argv)
 
 		if (strlen(hostname) > 32)
 			sprintf(hostname + 29, "...");
+		if (strcmp(hostname, "<unknown>"))
+			strip_lease_chars(hostname);
 
 		while (ptr && *ptr) {
 			char *next = strsep(&ptr, ",\n");
