@@ -66,7 +66,7 @@ struct nf_ct_frag6_queue
 	struct in6_addr		daddr;
 
 	unsigned int		csum;
-	__u16			nhoffset;
+	int			nhoffset;
 };
 
 static struct inet_frags nf_frags;
