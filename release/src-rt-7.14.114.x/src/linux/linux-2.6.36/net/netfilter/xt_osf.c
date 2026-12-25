@@ -163,34 +163,22 @@ static const struct nfnetlink_subsystem xt_osf_nfnetlink = {
 };
 
 static inline int xt_osf_ttl(const struct sk_buff *skb, const struct xt_osf_info *info,
-			    unsigned char f_ttl)
+			     unsigned char f_ttl)
 {
 	const struct iphdr *ip = ip_hdr(skb);
 
-	if (info->flags & XT_OSF_TTL) {
-		if (info->ttl == XT_OSF_TTL_TRUE)
-			return ip->ttl == f_ttl;
-		if (info->ttl == XT_OSF_TTL_NOCHECK)
-			return 1;
-		else if (ip->ttl <= f_ttl)
-			return 1;
-		else {
-			struct in_device *in_dev = __in_dev_get_rcu(skb->dev);
-			int ret = 0;
+	if (!(info->flags & XT_OSF_TTL))
+		return ip->ttl == f_ttl;
 
-			for_ifa(in_dev) {
-				if (inet_ifa_match(ip->saddr, ifa)) {
-					ret = (ip->ttl == f_ttl);
-					break;
-				}
-			}
-			endfor_ifa(in_dev);
-
-			return ret;
-		}
+	switch (info->ttl) {
+	case XT_OSF_TTL_TRUE:
+		return ip->ttl == f_ttl;
+	case XT_OSF_TTL_NOCHECK:
+		return 1;
+	case XT_OSF_TTL_LESS:
+	default:
+		return ip->ttl <= f_ttl;
 	}
-
-	return ip->ttl == f_ttl;
 }
 
 static bool
