@@ -356,6 +356,9 @@ found:
 	if (next && FRAG6_CB(next)->offset < end)
 		goto discard_fq;
 
+	if (skb_frag_gso_reset(skb))
+		goto err;
+
 	FRAG6_CB(skb)->offset = offset;
 
 	/* Insert this fragment in the chain of fragments. */

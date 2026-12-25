@@ -291,6 +291,9 @@ found:
 	if (next && NFCT_FRAG6_CB(next)->offset < end)
 		goto discard_fq;
 
+	if (skb_frag_gso_reset(skb))
+		goto err;
+
 	NFCT_FRAG6_CB(skb)->offset = offset;
 
 	/* Insert this fragment in the chain of fragments. */

@@ -434,6 +434,9 @@ found:
 		}
 	}
 
+	if (skb_frag_gso_reset(skb))
+		goto err;
+
 	FRAG_CB(skb)->offset = offset;
 
 	/* Insert this fragment in the chain of fragments. */
