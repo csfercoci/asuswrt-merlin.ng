@@ -29,7 +29,14 @@ echo "Compiler: $(arm-brcm-linux-uclibcgnueabi-gcc --version | head -n 1)"
 
 arm-brcm-linux-uclibcgnueabi-gcc --version
 
-make -C "$build_dir" rt-ac88u
+target="${FIRMWARE_TARGET:-rt-ac88u}"
+case "$target" in
+  rt-ac88u|rt-ac3100|rt-ac5300) ;;
+  *) echo "Unsupported firmware target: $target" >&2; exit 1 ;;
+esac
+
+# Legacy SDK generated headers require serial prerequisite builds.
+make -j1 -C "$build_dir" "$target" PARALLEL_BUILD= MAKE_ARGS=
 
 image_dir="$build_dir/image"
 
