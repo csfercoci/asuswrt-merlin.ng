@@ -3522,12 +3522,15 @@ int ext4_ext_map_blocks(handle_t *handle, struct inode *inode,
 	}
 	err = ext4_ext_insert_extent(handle, inode, path, &newex, flags);
 	if (err) {
-		/* free data blocks we just allocated */
-		/* not a good idea to call discard here directly,
-		 * but otherwise we'd need to call it every free() */
-		ext4_discard_preallocations(inode);
-		ext4_free_blocks(handle, inode, 0, ext_pblock(&newex),
-				 ext4_ext_get_actual_len(&newex), 0);
+		/*
+		 * Only free the allocation on space or quota exhaustion.
+		 * Other errors may leave the extent tree inconsistent.
+		 */
+		if (err == -ENOSPC || err == -EDQUOT) {
+			ext4_discard_preallocations(inode);
+			ext4_free_blocks(handle, inode, 0, ext_pblock(&newex),
+					 ext4_ext_get_actual_len(&newex), 0);
+		}
 		goto out2;
 	}
 
