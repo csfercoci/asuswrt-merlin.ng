@@ -143,21 +143,11 @@ jobs:
           test -f tools/build-rt-ac88u-ci.sh
           test -d release/src-rt-7.14.114.x/src
 
-      - name: Restore am-toolchains cache
-        id: cache-toolchains
-        uses: actions/cache@v4
-        with:
-          path: am-toolchains
-          key: am-toolchains-brcm-arm-sdk-full-v2-${{ env.AM_TOOLCHAINS_SHA }}
-          restore-keys: |
-            am-toolchains-brcm-arm-sdk-full-v2-
-
       - name: Check out official Merlin toolchains
-        if: steps.cache-toolchains.outputs.cache-hit != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          set -euxo pipefail
+          set -euo pipefail
           WS="${GITHUB_WORKSPACE:-$(pwd)}"
           DEST="$WS/am-toolchains"
           rm -rf "$DEST"
@@ -171,7 +161,7 @@ jobs:
           git remote add origin "$REPO_URL"
           git sparse-checkout init --cone
           git sparse-checkout set brcm-arm-sdk
-          git fetch --depth=1 origin master
+          git fetch --depth=1 origin "$AM_TOOLCHAINS_SHA"
           git checkout --force FETCH_HEAD
           test -d brcm-arm-sdk/hndtools-arm-linux-2.6.36-uclibc-4.5.3
           du -sh "$DEST" brcm-arm-sdk 2>/dev/null || true
@@ -234,11 +224,16 @@ jobs:
           git config --global --add safe.directory "$(pwd)"
           bash tools/build-rt-ac88u-ci.sh
 
-      - name: Upload firmware
+      - name: Preserve firmware on runner
         if: success()
-        uses: actions/upload-artifact@v4
-        with:
-          name: ${{ matrix.artifact }}
-          path: release/src-rt-7.14.114.x/src/image/*.trx
-          if-no-files-found: error
-          retention-days: 14
+        env:
+          ARTIFACT_NAME: ${{ matrix.artifact }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          files=(release/src-rt-7.14.114.x/src/image/*.trx)
+          (("${#files[@]}" > 0)) || { echo "No firmware produced" >&2; exit 1; }
+          dest="$GITHUB_WORKSPACE/firmware-artifacts/$ARTIFACT_NAME"
+          mkdir -p "$dest"
+          cp -v "${files[@]}" "$dest/"
+          echo "Firmware saved on the self-hosted runner in firmware-artifacts/$ARTIFACT_NAME" >> "$GITHUB_STEP_SUMMARY"
