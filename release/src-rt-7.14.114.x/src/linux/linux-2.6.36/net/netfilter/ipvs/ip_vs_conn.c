@@ -505,12 +505,18 @@ static inline int ip_vs_dest_totalconns(struct ip_vs_dest *dest)
 static inline void
 ip_vs_bind_dest(struct ip_vs_conn *cp, struct ip_vs_dest *dest)
 {
+	unsigned int dest_flags;
+
 	/* if dest is NULL, then return directly */
 	if (!dest)
 		return;
 
 	/* Increase the refcnt counter of the dest */
 	atomic_inc(&dest->refcnt);
+	dest_flags = atomic_read(&dest->conn_flags);
+	/* Synced connections are already hashed and cannot be one-packet. */
+	if (cp->flags & IP_VS_CONN_F_SYNC)
+		dest_flags &= ~IP_VS_CONN_F_ONE_PACKET;
 
 	/* Bind with the destination and its corresponding transmitter */
 	if ((cp->flags & IP_VS_CONN_F_SYNC) &&
@@ -518,10 +524,10 @@ ip_vs_bind_dest(struct ip_vs_conn *cp, struct ip_vs_dest *dest)
 		/* if the connection is not template and is created
 		 * by sync, preserve the activity flag.
 		 */
-		cp->flags |= atomic_read(&dest->conn_flags) &
+		cp->flags |= dest_flags &
 			     (~IP_VS_CONN_F_INACTIVE);
 	else
-		cp->flags |= atomic_read(&dest->conn_flags);
+		cp->flags |= dest_flags;
 	cp->dest = dest;
 
 	IP_VS_DBG_BUF(7, "Bind-dest %s c:%s:%d v:%s:%d "

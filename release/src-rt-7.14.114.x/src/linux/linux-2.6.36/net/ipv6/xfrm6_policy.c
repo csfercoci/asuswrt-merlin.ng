@@ -54,17 +54,18 @@ static int xfrm6_get_saddr(struct net *net,
 {
 	struct dst_entry *dst;
 	struct net_device *dev;
+	int err;
 
 	dst = xfrm6_dst_lookup(net, 0, NULL, daddr);
 	if (IS_ERR(dst))
 		return -EHOSTUNREACH;
 
 	dev = ip6_dst_idev(dst)->dev;
-	ipv6_dev_get_saddr(dev_net(dev), dev,
-			   (struct in6_addr *)&daddr->a6, 0,
-			   (struct in6_addr *)&saddr->a6);
+	err = ipv6_dev_get_saddr(dev_net(dev), dev,
+				 (struct in6_addr *)&daddr->a6, 0,
+				 (struct in6_addr *)&saddr->a6);
 	dst_release(dst);
-	return 0;
+	return err ? -EHOSTUNREACH : 0;
 }
 
 static int xfrm6_get_tos(struct flowi *fl)
