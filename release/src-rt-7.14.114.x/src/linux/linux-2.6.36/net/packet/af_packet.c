@@ -868,7 +868,7 @@ static int tpacket_fill_skb(struct packet_sock *po, struct sk_buff *skb,
 		tp_len = ph.h1->tp_len;
 		break;
 	}
-	if (unlikely(tp_len > size_max)) {
+	if (unlikely(tp_len < 0 || tp_len > size_max)) {
 		pr_err("packet size is too long (%d > %d)\n", tp_len, size_max);
 		return -EMSGSIZE;
 	}
@@ -903,8 +903,12 @@ static int tpacket_fill_skb(struct packet_sock *po, struct sk_buff *skb,
 	}
 
 	err = -EFAULT;
-	page = virt_to_page(data);
 	offset = offset_in_page(data);
+	/* Reject oversized frames before charging socket memory. */
+	if (unlikely(to_write < 0 ||
+		     (unsigned long)to_write > MAX_SKB_FRAGS * PAGE_SIZE - offset))
+		return -EFAULT;
+	page = virt_to_page(data);
 	len_max = PAGE_SIZE - offset;
 	len = ((to_write > len_max) ? len_max : to_write);
 
