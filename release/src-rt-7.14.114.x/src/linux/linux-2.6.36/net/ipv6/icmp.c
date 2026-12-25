@@ -596,6 +596,10 @@ static void icmpv6_notify(struct sk_buff *skb, u8 type, u8 code, __be32 info)
 		inner_offset = sizeof(struct ipv6hdr);
 	}
 
+	/* IPPROTO_RAW sockets do not receive ICMP errors. */
+	if (nexthdr == IPPROTO_RAW)
+		return;
+
 	/* Checkin header including 8 bytes of inner protocol header. */
 	if (!pskb_may_pull(skb, inner_offset+8))
 		return;

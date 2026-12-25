@@ -753,6 +753,10 @@ static void icmp_unreach(struct sk_buff *skb)
 	iph = (struct iphdr *)skb->data;
 	protocol = iph->protocol;
 
+	/* IPPROTO_RAW sockets do not receive ICMP errors. */
+	if (protocol == IPPROTO_RAW)
+		goto out_err;
+
 	/*
 	 *	Deliver ICMP message to raw sockets. Pretty useless feature?
 	 */
