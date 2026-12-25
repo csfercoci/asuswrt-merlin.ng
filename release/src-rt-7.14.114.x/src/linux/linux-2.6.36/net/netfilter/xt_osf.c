@@ -75,6 +75,7 @@ static int xt_osf_add_callback(struct sock *ctnl, struct sk_buff *skb,
 {
 	struct xt_osf_user_finger *f;
 	struct xt_osf_finger *kf = NULL, *sf;
+	unsigned int i, total = 0;
 	int err = 0;
 
 	if (!osf_attrs[OSF_ATTR_FINGER])
@@ -84,6 +85,23 @@ static int xt_osf_add_callback(struct sock *ctnl, struct sk_buff *skb,
 		return -EINVAL;
 
 	f = nla_data(osf_attrs[OSF_ATTR_FINGER]);
+
+	if (f->opt_num > ARRAY_SIZE(f->opt) || f->wss.wc >= OSF_WSS_MAX ||
+	    (f->wss.wc == OSF_WSS_MODULO && !f->wss.val) ||
+	    !memchr(f->genre, 0, sizeof(f->genre)) ||
+	    !memchr(f->version, 0, sizeof(f->version)) ||
+	    !memchr(f->subtype, 0, sizeof(f->subtype)))
+		return -EINVAL;
+	for (i = 0; i < f->opt_num; i++) {
+		unsigned int len = f->opt[i].length;
+
+		if (!len || len > MAX_IPOPTLEN ||
+		    (f->opt[i].kind == OSFOPT_MSS && len < 4))
+			return -EINVAL;
+		total += len;
+		if (total > MAX_IPOPTLEN)
+			return -EINVAL;
+	}
 
 	kf = kmalloc(sizeof(struct xt_osf_finger), GFP_KERNEL);
 	if (!kf)
@@ -216,13 +234,15 @@ xt_osf_match_packet(const struct sk_buff *skb, struct xt_action_param *p)
 
 		_optp = optp = skb_header_pointer(skb, ip_hdrlen(skb) +
 				sizeof(struct tcphdr), optsize, opts);
+		if (!optp)
+			return false;
 	}
 
 	rcu_read_lock();
 	list_for_each_entry_rcu(kf, &xt_osf_fingers[df], finger_entry) {
 		f = &kf->finger;
 
-		if (!(info->flags & XT_OSF_LOG) && strcmp(info->genre, f->genre))
+		if (!(info->flags & XT_OSF_LOG) && strncmp(info->genre, f->genre, sizeof(info->genre)))
 			continue;
 
 		optp = _optp;
