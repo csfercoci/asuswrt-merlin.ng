@@ -562,14 +562,21 @@ static inline int ip_vs_gather_frags_v6(struct sk_buff *skb, u_int32_t user)
  * Packet has been made sufficiently writable in caller
  * - inout: 1=in->out, 0=out->in
  */
-void ip_vs_nat_icmp(struct sk_buff *skb, struct ip_vs_protocol *pp,
-		    struct ip_vs_conn *cp, int inout)
+bool ip_vs_nat_icmp(struct sk_buff *skb, struct ip_vs_protocol *pp,
+		    struct ip_vs_conn *cp, int inout, unsigned int offset)
 {
 	struct iphdr *iph	 = ip_hdr(skb);
 	unsigned int icmp_offset = iph->ihl*4;
 	struct icmphdr *icmph	 = (struct icmphdr *)(skb_network_header(skb) +
 						      icmp_offset);
 	struct iphdr *ciph	 = (struct iphdr *)(icmph + 1);
+
+	/* Revalidate the quoted header after making the packet writable. */
+	if (iph->ihl < 5 ||
+	    offset < icmp_offset + sizeof(*icmph) + sizeof(*ciph) ||
+	    ciph->ihl < 5 ||
+	    ciph->ihl * 4 != offset - icmp_offset - sizeof(*icmph))
+		return false;
 
 	if (inout) {
 		iph->saddr = cp->vaddr.ip;
@@ -605,6 +612,7 @@ void ip_vs_nat_icmp(struct sk_buff *skb, struct ip_vs_protocol *pp,
 	else
 		IP_VS_DBG_PKT(11, pp, skb, (void *)ciph - (void *)iph,
 			"Forwarding altered incoming ICMP");
+	return true;
 }
 
 #ifdef CONFIG_IP_VS_IPV6
@@ -661,6 +669,7 @@ static int handle_response_icmp(int af, struct sk_buff *skb,
 				unsigned int offset, unsigned int ihl)
 {
 	unsigned int verdict = NF_DROP;
+	unsigned int transport_offset = offset;
 
 	if (IP_VS_FWD_METHOD(cp) != 0) {
 		pr_err("shouldn't reach here, because the box is on the "
@@ -686,7 +695,8 @@ static int handle_response_icmp(int af, struct sk_buff *skb,
 		ip_vs_nat_icmp_v6(skb, pp, cp, 1);
 	else
 #endif
-		ip_vs_nat_icmp(skb, pp, cp, 1);
+		if (!ip_vs_nat_icmp(skb, pp, cp, 1, transport_offset))
+			goto out;
 
 	/* do the statistics and put it back */
 	ip_vs_out_stats(cp, skb);
@@ -1156,7 +1166,8 @@ ip_vs_in_icmp(struct sk_buff *skb, int *related, unsigned int hooknum)
 
 	/* do the statistics and put it back */
 	ip_vs_in_stats(cp, skb);
-	if (IPPROTO_TCP == cih->protocol || IPPROTO_UDP == cih->protocol)
+	if (IPPROTO_TCP == cih->protocol || IPPROTO_UDP == cih->protocol ||
+	    IPPROTO_SCTP == cih->protocol)
 		offset += 2 * sizeof(__u16);
 	verdict = ip_vs_icmp_xmit(skb, cp, pp, offset);
 	/* do not touch skb anymore */

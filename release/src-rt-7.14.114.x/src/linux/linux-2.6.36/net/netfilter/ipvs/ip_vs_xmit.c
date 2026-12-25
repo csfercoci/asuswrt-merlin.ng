@@ -936,7 +936,11 @@ ip_vs_icmp_xmit(struct sk_buff *skb, struct ip_vs_conn *cp,
 	skb_dst_drop(skb);
 	skb_dst_set(skb, &rt->dst);
 
-	ip_vs_nat_icmp(skb, pp, cp, 0);
+	if (!ip_vs_nat_icmp(skb, pp, cp, 0, offset -
+			    ((cp->protocol == IPPROTO_TCP ||
+			      cp->protocol == IPPROTO_UDP ||
+			      cp->protocol == IPPROTO_SCTP) ? 2 * sizeof(__u16) : 0)))
+		goto tx_error;
 
 	/* Another hack: avoid icmp_send in ip_fragment */
 	skb->local_df = 1;
