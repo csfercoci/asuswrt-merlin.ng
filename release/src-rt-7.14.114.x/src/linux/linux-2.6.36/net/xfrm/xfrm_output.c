@@ -18,6 +18,7 @@
 #include <linux/spinlock.h>
 #include <net/dst.h>
 #include <net/xfrm.h>
+#include <net/ip.h>
 
 static int xfrm_output2(struct sk_buff *skb);
 
@@ -188,7 +189,12 @@ int xfrm_output(struct sk_buff *skb)
 		return xfrm_output_gso(skb);
 
 	if (skb->ip_summed == CHECKSUM_PARTIAL) {
-		err = skb_checksum_help(skb);
+		if (skb->protocol == htons(ETH_P_IP) &&
+		    (!pskb_network_may_pull(skb, sizeof(struct iphdr)) ||
+		     ip_check_csum_start(skb)))
+			err = -EINVAL;
+		else
+			err = skb_checksum_help(skb);
 		if (err) {
 			XFRM_INC_STATS(net, LINUX_MIB_XFRMOUTERROR);
 			kfree_skb(skb);

@@ -22,6 +22,7 @@
 #include <linux/notifier.h>
 #include <linux/netdevice.h>
 #include <linux/netfilter.h>
+#include <net/ip.h>
 #include <linux/proc_fs.h>
 #include <linux/netfilter_ipv4.h>
 #include <linux/netfilter_ipv6.h>
@@ -246,9 +247,14 @@ nfqnl_build_packet_message(struct nfqnl_instance *queue,
 		break;
 
 	case NFQNL_COPY_PACKET:
-		if (entskb->ip_summed == CHECKSUM_PARTIAL &&
-		    skb_checksum_help(entskb))
-			return NULL;
+		if (entskb->ip_summed == CHECKSUM_PARTIAL) {
+			if (entskb->protocol == htons(ETH_P_IP) &&
+			    (!pskb_network_may_pull(entskb, sizeof(struct iphdr)) ||
+			     ip_check_csum_start(entskb)))
+				return NULL;
+			if (skb_checksum_help(entskb))
+				return NULL;
+		}
 
 		data_len = ACCESS_ONCE(queue->copy_range);
 		if (data_len == 0 || data_len > entskb->len)
