@@ -1328,6 +1328,9 @@ handle_request(void)
 				break;
 			}
 		}
+		/* Check the Merlin JFFS upload handler as well. */
+		if (!do_referer && match("jffsupload.cgi*", url))
+			do_referer = CHECK_REFERER;
 	}
 
 	x_Setting = nvram_get_int("x_Setting");
