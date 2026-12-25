@@ -19,7 +19,7 @@ defaults:
     shell: bash
 
 env:
-  AM_TOOLCHAINS_SHA: d1af80e6b668
+  AM_TOOLCHAINS_SHA: d1af80e6b6686a4edc680386c09a8361453dd5c1
 
 jobs:
   firmware:
