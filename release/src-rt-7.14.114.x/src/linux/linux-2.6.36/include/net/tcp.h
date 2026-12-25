@@ -1157,6 +1157,17 @@ extern int tcp_v4_md5_do_add(struct sock *sk, __be32 addr, u8 *newkey,
 extern int tcp_v4_md5_do_del(struct sock *sk, __be32 addr);
 
 #ifdef CONFIG_TCP_MD5SIG
+/* Compare the complete TCP MD5 digest without early termination. */
+static inline int tcp_md5_digest_mismatch(const u8 *a, const u8 *b)
+{
+	volatile u8 difference = 0;
+	unsigned int i;
+
+	for (i = 0; i < 16; i++)
+		difference |= a[i] ^ b[i];
+	return difference;
+}
+
 #define tcp_twsk_md5_key(twsk)	((twsk)->tw_md5_keylen ? 		 \
 				 &(struct tcp_md5sig_key) {		 \
 					.key = (twsk)->tw_md5_key,	 \
