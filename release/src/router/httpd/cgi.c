@@ -181,11 +181,14 @@ init_cgi(char *query)
 	hcreate_r(nel, &htab);
 
 	for (q = query; q < (query + len);) {
+		/* Save the next assignment before unescaping changes the length. */
+		char *next = q + strlen(q) + 1;
+
 		/* Unescape each assignment */
 		unescape(name = value = q);
 
 		/* Skip to next assignment */
-		for (q += strlen(q); q < (query + len) && !*q; q++);
+		q = next;
 
 		/* Assign variable */
 		name = strsep(&value, "=");

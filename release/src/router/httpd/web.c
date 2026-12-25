@@ -11724,11 +11724,14 @@ decode_json_buffer(char *query)
 	len = strlen(query);
 
 	for (q = query; q < (query + len);) {
+		/* Save the next assignment before unescaping changes the length. */
+		char *next = q + strlen(q) + 1;
+
 		/* Unescape each assignment */
 		json_unescape(name = value = q);
 
 		/* Skip to next assignment */
-		for (q += strlen(q); q < (query + len) && !*q; q++);
+		q = next;
 	}
 }
 
